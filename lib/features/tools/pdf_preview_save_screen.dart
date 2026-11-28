@@ -2,8 +2,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
-import '../../../core/providers/documents_provider.dart';
-import '../../../core/services/offline_pdf_service.dart';
+import '../../core/providers/documents_provider.dart';
+import '../../core/services/offline_pdf_service.dart';
 
 class PdfPreviewSaveScreen extends ConsumerStatefulWidget {
   final Uint8List pdfBytes;
