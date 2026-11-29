@@ -1,68 +1,79 @@
-class DocumentItem {
-  final String path;
-  final String name;
-  final String extension;
-  final int size;
-  final DateTime lastModified;
-  final bool isFavorite;
-  final int lastReadPage;
-  final double lastScrollOffset;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
-  const DocumentItem({
-    required this.path,
-    required this.name,
-    required this.extension,
-    required this.size,
-    required this.lastModified,
-    this.isFavorite = false,
-    this.lastReadPage = 1,
-    this.lastScrollOffset = 0.0,
+class AppSettingsState {
+  final ThemeMode themeMode;
+  final bool keepScreenOn;
+  final String cloudServerUrl;
+
+  const AppSettingsState({
+    this.themeMode = ThemeMode.dark,
+    this.keepScreenOn = false,
+    this.cloudServerUrl = '',
   });
 
-  DocumentItem copyWith({
-    String? path,
-    String? name,
-    String? extension,
-    int? size,
-    DateTime? lastModified,
-    bool? isFavorite,
-    int? lastReadPage,
-    double? lastScrollOffset,
+  AppSettingsState copyWith({
+    ThemeMode? themeMode,
+    bool? keepScreenOn,
+    String? cloudServerUrl,
   }) {
-    return DocumentItem(
-      path: path ?? this.path,
-      name: name ?? this.name,
-      extension: extension ?? this.extension,
-      size: size ?? this.size,
-      lastModified: lastModified ?? this.lastModified,
-      isFavorite: isFavorite ?? this.isFavorite,
-      lastReadPage: lastReadPage ?? this.lastReadPage,
-      lastScrollOffset: lastScrollOffset ?? this.lastScrollOffset,
+    return AppSettingsState(
+      themeMode: themeMode ?? this.themeMode,
+      keepScreenOn: keepScreenOn ?? this.keepScreenOn,
+      cloudServerUrl: cloudServerUrl ?? this.cloudServerUrl,
+    );
+  }
+}
+
+class AppSettingsNotifier extends StateNotifier<AppSettingsState> {
+  AppSettingsNotifier() : super(const AppSettingsState()) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final themeIndex = prefs.getInt('theme_mode') ?? 2;
+    final keepOn = prefs.getBool('keep_screen_on') ?? false;
+    final url = prefs.getString('cloud_server_url') ?? '';
+
+    if (keepOn) {
+      await WakelockPlus.enable();
+    }
+
+    state = AppSettingsState(
+      themeMode: ThemeMode.values[themeIndex.clamp(0, 2)],
+      keepScreenOn: keepOn,
+      cloudServerUrl: url,
     );
   }
 
-  String get formattedSize {
-    if (size < 1024) return '$size B';
-    if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
-    if (size < 1024 * 1024 * 1024) {
-      return '${(size / (1024 * 1024)).toStringAsFixed(2)} MB';
+  Future<void> setThemeMode(ThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('theme_mode', mode.index);
+    state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> setKeepScreenOn(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('keep_screen_on', enabled);
+    if (enabled) {
+      await WakelockPlus.enable();
+    } else {
+      await WakelockPlus.disable();
     }
-    return '${(size / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+    state = state.copyWith(keepScreenOn: enabled);
+  }
+
+  Future<void> setCloudServerUrl(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('cloud_server_url', url.trim());
+    state = state.copyWith(cloudServerUrl: url.trim());
   }
 }
 
-class RecycleBinItem {
-  final String trashedPath;
-  final String originalPath;
-  final String name;
-  final int size;
-  final DateTime deletedAt;
-
-  const RecycleBinItem({
-    required this.trashedPath,
-    required this.originalPath,
-    required this.name,
-    required this.size,
-    required this.deletedAt,
-  });
-}
+final appSettingsProvider =
+    StateNotifierProvider<AppSettingsNotifier, AppSettingsState>(
+  (ref) => AppSettingsNotifier(),
+);
