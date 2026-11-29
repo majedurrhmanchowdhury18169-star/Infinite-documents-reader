@@ -35,6 +35,7 @@ jobs:
               cp -r android/app/src/main/* /tmp/custom_main/
             fi
             flutter create --platforms=android --org com.infinitedocuments --project-name infinite_documents_reader .
+            rm -f test/widget_test.dart
             if [ -d "/tmp/custom_main" ]; then
               cp -rf /tmp/custom_main/* android/app/src/main/
             fi
