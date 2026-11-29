@@ -6,6 +6,8 @@ import android.provider.MediaStore
 import java.io.File
 import java.util.Locale
 
+typealias DocEntry = Map<String, Any>
+
 object DocumentScannerPlugin {
 
     private val supportedExtensions = setOf(
@@ -15,8 +17,8 @@ object DocumentScannerPlugin {
         "jpg", "jpeg", "png", "webp", "bmp", "gif"
     )
 
-    fun scanAllDocuments(context: Context): List> {
-        val resultMap = LinkedHashMap<String, Map<String, Any>>()
+    fun scanAllDocuments(context: Context): List<DocEntry> {
+        val resultMap = LinkedHashMap<String, DocEntry>()
 
         try {
             val uri = MediaStore.Files.getContentUri("external")
@@ -65,7 +67,7 @@ object DocumentScannerPlugin {
         return resultMap.values.toList()
     }
 
-    private fun walkDirectory(dir: File, resultMap: MutableMap<String, Map<String, Any>>) {
+    private fun walkDirectory(dir: File, resultMap: MutableMap<String, DocEntry>) {
         val children = dir.listFiles() ?: return
         for (file in children) {
             val path = file.absolutePath
