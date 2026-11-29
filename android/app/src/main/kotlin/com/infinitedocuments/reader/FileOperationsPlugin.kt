@@ -90,13 +90,19 @@ object FileOperationsPlugin {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val shortcutManager = context.getSystemService(ShortcutManager::class.java)
             if (shortcutManager != null && shortcutManager.isRequestPinShortcutSupported) {
-                val pinInfo = ShortcutInfo.Builder(context, "doc_${filePath.hashCode()}")
+                val iconId = context.resources.getIdentifier(
+                    "ic_launcher",
+                    "mipmap",
+                    context.packageName
+                )
+                val builder = ShortcutInfo.Builder(context, "doc_${filePath.hashCode()}")
                     .setShortLabel(title.take(24))
                     .setLongLabel(title)
-                    .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
                     .setIntent(launchIntent)
-                    .build()
-                shortcutManager.requestPinShortcut(pinInfo, null)
+                if (iconId != 0) {
+                    builder.setIcon(Icon.createWithResource(context, iconId))
+                }
+                shortcutManager.requestPinShortcut(builder.build(), null)
                 return true
             }
         }
