@@ -22,7 +22,7 @@ class NativeBridge {
     await _channel.invokeMethod('requestStoragePermission');
   }
 
-  static Future<List>> scanDocuments() async {
+  static Future<List<dynamic>> scanDocuments() async {
     final raw = await _channel.invokeMethod<List<dynamic>>('scanDocuments');
     if (raw == null) return [];
     return raw.map((e) => Map<String, dynamic>.from(e as Map)).toList();
