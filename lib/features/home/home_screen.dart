@@ -17,13 +17,40 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   bool _isSearching = false;
+  bool _showScrollTop = false;
   final TextEditingController _searchCtrl = TextEditingController();
+  final ScrollController _listScrollCtrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _listScrollCtrl.addListener(() {
+      final show = _listScrollCtrl.hasClients && _listScrollCtrl.offset > 220;
+      if (show != _showScrollTop && mounted) {
+        setState(() => _showScrollTop = show);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final docState = ref.read(documentsProvider);
+      if (!docState.hasPermission) {
+        ref.read(documentsProvider.notifier).initAndScan();
+      }
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchCtrl.dispose();
+    _listScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -200,6 +227,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       HomeFilterChip.excel => 'Excel',
       HomeFilterChip.ppt => 'PPT',
       HomeFilterChip.txt => 'TXT',
+      HomeFilterChip.img => 'IMG',
       HomeFilterChip.favorite => 'Favorite',
     };
   }
@@ -224,7 +252,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               )
             : const Text(
                 'Infinite Documents Reader',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
               ),
         actions: [
           IconButton(
@@ -260,6 +288,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
+      floatingActionButton: _showScrollTop
+          ? FloatingActionButton.small(
+              heroTag: 'scrollTopFab',
+              onPressed: () => _listScrollCtrl.animateTo(
+                0,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOut,
+              ),
+              child: const Icon(Icons.keyboard_arrow_up),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       body: Column(
         children: [
           if (docState.multiSelectMode && docState.selectedPaths.isNotEmpty)
@@ -281,7 +321,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     },
                   ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                    icon: const Icon(Icons.delete_outline,
+                        color: Colors.redAccent),
                     onPressed: () async {
                       final selectedDocs = docState.allDocuments
                           .where((d) => docState.selectedPaths.contains(d.path))
@@ -361,115 +402,126 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   Center(child: Text('No documents found')),
                                 ],
                               )
-                            : ListView.separated(
-                                padding: const EdgeInsets.all(14),
-                                itemCount: docs.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (_, i) {
-                                  final doc = docs[i];
-                                  final selected =
-                                      docState.selectedPaths.contains(doc.path);
-                                  final dateStr = DateFormat('dd MMM yyyy')
-                                      .format(doc.lastModified);
+                            : Scrollbar(
+                                controller: _listScrollCtrl,
+                                interactive: true,
+                                thumbVisibility: true,
+                                thickness: 7,
+                                radius: const Radius.circular(8),
+                                child: ListView.separated(
+                                  controller: _listScrollCtrl,
+                                  padding: const EdgeInsets.fromLTRB(
+                                      14, 14, 18, 72),
+                                  itemCount: docs.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 8),
+                                  itemBuilder: (_, i) {
+                                    final doc = docs[i];
+                                    final selected = docState.selectedPaths
+                                        .contains(doc.path);
+                                    final dateStr = DateFormat('dd MMM yyyy')
+                                        .format(doc.lastModified);
 
-                                  return Card(
-                                    child: ListTile(
-                                      onTap: () {
-                                        if (docState.multiSelectMode) {
-                                          ref
-                                              .read(documentsProvider.notifier)
-                                              .toggleSelection(doc.path);
-                                        } else {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) =>
-                                                  ReaderScreen(document: doc),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      leading: docState.multiSelectMode
-                                          ? Checkbox(
-                                              value: selected,
-                                              onChanged: (_) => ref
-                                                  .read(documentsProvider
-                                                      .notifier)
-                                                  .toggleSelection(doc.path),
-                                            )
-                                          : Container(
-                                              width: 44,
-                                              height: 44,
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .primary
-                                                    .withOpacity(0.15),
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
+                                    return Card(
+                                      child: ListTile(
+                                        onTap: () {
+                                          if (docState.multiSelectMode) {
+                                            ref
+                                                .read(
+                                                    documentsProvider.notifier)
+                                                .toggleSelection(doc.path);
+                                          } else {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    ReaderScreen(document: doc),
                                               ),
-                                              child: Text(
-                                                doc.extension.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
+                                            );
+                                          }
+                                        },
+                                        leading: docState.multiSelectMode
+                                            ? Checkbox(
+                                                value: selected,
+                                                onChanged: (_) => ref
+                                                    .read(documentsProvider
+                                                        .notifier)
+                                                    .toggleSelection(doc.path),
+                                              )
+                                            : Container(
+                                                width: 44,
+                                                height: 44,
+                                                alignment: Alignment.center,
+                                                decoration: BoxDecoration(
                                                   color: Theme.of(context)
                                                       .colorScheme
-                                                      .primary,
+                                                      .primary
+                                                      .withOpacity(0.15),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  doc.extension.toUpperCase(),
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .primary,
+                                                  ),
                                                 ),
                                               ),
+                                        title: Text(
+                                          doc.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                        subtitle: Text(
+                                            '${doc.formattedSize} • $dateStr'),
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              icon: Icon(
+                                                doc.isFavorite
+                                                    ? Icons.star
+                                                    : Icons.star_border,
+                                                color: doc.isFavorite
+                                                    ? Colors.amber
+                                                    : null,
+                                              ),
+                                              onPressed: () async {
+                                                final fav = await ref
+                                                    .read(documentsProvider
+                                                        .notifier)
+                                                    .toggleFavorite(doc.path);
+                                                if (mounted) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      duration: const Duration(
+                                                          seconds: 1),
+                                                      content: Text(fav
+                                                          ? 'Added to Favorites'
+                                                          : 'Removed from Favorites'),
+                                                    ),
+                                                  );
+                                                }
+                                              },
                                             ),
-                                      title: Text(
-                                        doc.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600),
-                                      ),
-                                      subtitle: Text(
-                                          '${doc.formattedSize} • $dateStr'),
-                                      trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            icon: Icon(
-                                              doc.isFavorite
-                                                  ? Icons.star
-                                                  : Icons.star_border,
-                                              color: doc.isFavorite
-                                                  ? Colors.amber
-                                                  : null,
+                                            IconButton(
+                                              icon: const Icon(Icons.more_vert),
+                                              onPressed: () =>
+                                                  _showDocMenu(doc),
                                             ),
-                                            onPressed: () async {
-                                              final fav = await ref
-                                                  .read(documentsProvider
-                                                      .notifier)
-                                                  .toggleFavorite(doc.path);
-                                              if (mounted) {
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                  SnackBar(
-                                                    duration: const Duration(
-                                                        seconds: 1),
-                                                    content: Text(fav
-                                                        ? 'Added to Favorites'
-                                                        : 'Removed from Favorites'),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                          ),
-                                          IconButton(
-                                            icon: const Icon(Icons.more_vert),
-                                            onPressed: () => _showDocMenu(doc),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                       ),
           ),
