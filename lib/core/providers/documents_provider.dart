@@ -119,7 +119,98 @@ class DocumentsNotifier extends StateNotifier<DocumentsState> {
     final rawList = await NativeBridge.scanDocuments();
     final favorites = await LocalDatabaseService.getFavorites();
 
-    final docs = rawList.map((m) {
-      final path = m['path'] as String;
+    final docs = rawList.map((item) {
+      final m = Map<String, dynamic>.from(item as Map);
+      final path = (m['path'] ?? '').toString();
+      final name = (m['name'] ?? '').toString();
+      final ext = (m['extension'] ?? '').toString().toLowerCase();
+      final size = (m['size'] as num?)?.toInt() ?? 0;
+      final modMs = (m['lastModified'] as num?)?.toInt() ?? 0;
       return DocumentItem(
         path: path,
+        name: name,
+        extension: ext,
+        size: size,
+        lastModified: DateTime.fromMillisecondsSinceEpoch(modMs),
+        isFavorite: favorites.contains(path),
+      );
+    }).toList();
+
+    state = state.copyWith(isLoading: false, allDocuments: docs);
+  }
+
+  void setChip(HomeFilterChip chip) => state = state.copyWith(selectedChip: chip);
+  void setSortOption(SortOption sort) => state = state.copyWith(sortOption: sort);
+  void setSearchQuery(String q) => state = state.copyWith(searchQuery: q);
+
+  void toggleMultiSelect() {
+    state = state.copyWith(
+      multiSelectMode: !state.multiSelectMode,
+      selectedPaths: {},
+    );
+  }
+
+  void toggleSelection(String path) {
+    final next = Set<String>.from(state.selectedPaths);
+    if (next.contains(path)) {
+      next.remove(path);
+    } else {
+      next.add(path);
+    }
+    state = state.copyWith(selectedPaths: next);
+  }
+
+  Future<bool> toggleFavorite(String path) async {
+    final idx = state.allDocuments.indexWhere((d) => d.path == path);
+    if (idx == -1) return false;
+    final nextFav = !state.allDocuments[idx].isFavorite;
+    await LocalDatabaseService.setFavorite(path, nextFav);
+
+    final updated = List<DocumentItem>.from(state.allDocuments);
+    updated[idx] = updated[idx].copyWith(isFavorite: nextFav);
+    state = state.copyWith(allDocuments: updated);
+    return nextFav;
+  }
+
+  Future<bool> renameDocument(String oldPath, String newName) async {
+    final newPath = await NativeBridge.renameFile(oldPath, newName);
+    if (newPath == null) return false;
+    await LocalDatabaseService.updatePathReferences(oldPath, newPath);
+    final file = File(newPath);
+    final updated = state.allDocuments.map((d) {
+      if (d.path == oldPath) {
+        return d.copyWith(
+          path: newPath,
+          name: file.uri.pathSegments.last,
+          lastModified: DateTime.now(),
+        );
+      }
+      return d;
+    }).toList();
+    state = state.copyWith(allDocuments: updated);
+    return true;
+  }
+
+  Future<bool> moveToRecycleBin(DocumentItem doc) async {
+    final trashedPath = await NativeBridge.moveToRecycleBin(doc.path);
+    if (trashedPath == null) return false;
+    await LocalDatabaseService.addToRecycleBin(
+      RecycleBinItem(
+        trashedPath: trashedPath,
+        originalPath: doc.path,
+        name: doc.name,
+        size: doc.size,
+        deletedAt: DateTime.now(),
+      ),
+    );
+    state = state.copyWith(
+      allDocuments: state.allDocuments.where((d) => d.path != doc.path).toList(),
+    );
+    return true;
+  }
+}
+
+final documentsProvider =
+    StateNotifierProvider<DocumentsNotifier, DocumentsState>(
+  (ref) => DocumentsNotifier(),
+);
