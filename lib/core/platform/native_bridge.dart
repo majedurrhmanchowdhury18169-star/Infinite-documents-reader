@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 
 class NativeBridge {
-  static const _channel = MethodChannel('com.infinitedocuments.reader/native');
-  static const _intentChannel = EventChannel('com.infinitedocuments.reader/intents');
+  static const MethodChannel _channel =
+      MethodChannel('com.infinitedocuments.reader/native');
+  static const EventChannel _intentChannel =
+      EventChannel('com.infinitedocuments.reader/intents');
 
   static Stream<String> get incomingFilesStream =>
       _intentChannel.receiveBroadcastStream().map((event) => event.toString());
 
   static Future<String?> getInitialOpenFile() async {
-    return _channel.invokeMethod<String>('getInitialOpenFile');
+    return await _channel.invokeMethod<String>('getInitialOpenFile');
   }
 
   static Future<bool> hasStoragePermission() async {
@@ -26,14 +29,16 @@ class NativeBridge {
   }
 
   static Future<String?> renameFile(String oldPath, String newName) async {
-    return _channel.invokeMethod<String>('renameFile', {
+    return await _channel.invokeMethod<String>('renameFile', {
       'oldPath': oldPath,
       'newName': newName,
     });
   }
 
   static Future<String?> moveToRecycleBin(String path) async {
-    return _channel.invokeMethod<String>('moveToRecycleBin', {'path': path});
+    return await _channel.invokeMethod<String>('moveToRecycleBin', {
+      'path': path,
+    });
   }
 
   static Future<bool> restoreFromRecycleBin(
