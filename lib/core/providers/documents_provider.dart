@@ -50,7 +50,11 @@ class DocumentsState {
   }
 
   int countForChip(HomeFilterChip chip) {
-    if (chip == HomeFilterChip.all) return allDocuments.length;
+    if (chip == HomeFilterChip.all) {
+      return allDocuments
+          .where((d) => !SupportedFormats.isImageExtension(d.extension))
+          .length;
+    }
     if (chip == HomeFilterChip.favorite) {
       return allDocuments.where((d) => d.isFavorite).length;
     }
@@ -72,7 +76,9 @@ class DocumentsState {
           query.isEmpty || doc.name.toLowerCase().contains(query);
       if (!matchesSearch) return false;
 
-      if (selectedChip == HomeFilterChip.all) return true;
+      if (selectedChip == HomeFilterChip.all) {
+        return !SupportedFormats.isImageExtension(doc.extension);
+      }
       if (selectedChip == HomeFilterChip.favorite) return doc.isFavorite;
       return SupportedFormats.homeGroupForExtension(doc.extension) ==
           selectedChip;
