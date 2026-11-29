@@ -1,4 +1,4 @@
-enum HomeFilterChip { all, pdf, word, excel, ppt, txt, favorite }
+enum HomeFilterChip { all, pdf, word, excel, ppt, txt, img, favorite }
 
 class SupportedFormats {
   static const List<String> allFormatLabels = [
@@ -6,6 +6,11 @@ class SupportedFormats {
     'TXT', 'DJVU', 'CHM', 'RTF', 'ODT', 'FB2', 'AZW', 'COMIC',
     'CBR', 'CBZ', 'MD', 'IMG',
   ];
+
+  static bool isImageExtension(String ext) {
+    return ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']
+        .contains(ext.toLowerCase());
+  }
 
   static bool matchesFormatLabel(String ext, String label) {
     final e = ext.toLowerCase();
@@ -49,7 +54,7 @@ class SupportedFormats {
       case 'MD':
         return e == 'md';
       case 'IMG':
-        return ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'].contains(e);
+        return isImageExtension(e);
       default:
         return false;
     }
@@ -62,6 +67,7 @@ class SupportedFormats {
     if (e == 'xls' || e == 'xlsx') return HomeFilterChip.excel;
     if (e == 'ppt' || e == 'pptx') return HomeFilterChip.ppt;
     if (e == 'txt') return HomeFilterChip.txt;
+    if (isImageExtension(e)) return HomeFilterChip.img;
     return null;
   }
 
