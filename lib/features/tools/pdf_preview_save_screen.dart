@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import '../../core/providers/documents_provider.dart';
 import '../../core/services/offline_pdf_service.dart';
@@ -26,21 +28,42 @@ class PdfPreviewSaveScreen extends ConsumerStatefulWidget {
 
 class _PdfPreviewSaveScreenState extends ConsumerState<PdfPreviewSaveScreen> {
   bool _isSaving = false;
+  late TextEditingController _nameCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final cleanBase = p.basenameWithoutExtension(widget.baseName);
+    _nameCtrl = TextEditingController(text: '${cleanBase}_${widget.suffix}');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _saveCopy() async {
     setState(() => _isSaving = true);
     try {
-      final savedPath = await OfflinePdfService.savePdfBytesAsCopy(
-        bytes: widget.pdfBytes,
-        baseName: widget.baseName,
-        suffix: widget.suffix,
-      );
+      final dir = await OfflinePdfService.getOutputDirectory();
+      var rawName = _nameCtrl.text.trim();
+      if (rawName.isEmpty) {
+        rawName = 'Document_${DateTime.now().millisecondsSinceEpoch}';
+      }
+      if (!rawName.toLowerCase().endsWith('.pdf')) {
+        rawName = '$rawName.pdf';
+      }
+      final outPath = p.join(dir.path, rawName);
+      final file = File(outPath);
+      await file.writeAsBytes(widget.pdfBytes, flush: true);
+
       await ref.read(documentsProvider.notifier).scanNow();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved copy: ${savedPath.split('/').last}')),
+        SnackBar(content: Text('Saved copy: $rawName')),
       );
-      Navigator.pop(context, savedPath);
+      Navigator.pop(context, outPath);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -72,12 +95,32 @@ class _PdfPreviewSaveScreenState extends ConsumerState<PdfPreviewSaveScreen> {
           ),
         ],
       ),
-      body: Container(
-        color: Colors.grey.shade200,
-        child: PdfViewer.data(
-          widget.pdfBytes,
-          sourceName: '${widget.baseName}_${widget.suffix}.pdf',
-        ),
+      body: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: Theme.of(context).colorScheme.surface,
+            child: TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'File name (edit before saving)',
+                suffixText: '.pdf',
+                prefixIcon: Icon(Icons.drive_file_rename_outline),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              color: Colors.grey.shade200,
+              child: PdfViewer.data(
+                widget.pdfBytes,
+                sourceName: '${widget.baseName}_${widget.suffix}.pdf',
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
