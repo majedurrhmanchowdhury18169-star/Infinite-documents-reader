@@ -62,7 +62,7 @@ jobs:
             printf '\nsubprojects {\n    tasks.matching { it.name.contains("lintVital") }.configureEach {\n        enabled = false\n    }\n}\n' >> android/build.gradle.kts
           fi
 
-      - name: Decode Play Store Keystore (if secrets are configured)
+      - name: Decode Play Store Keystore & configure release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -73,6 +73,27 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
             printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=release-keystore.jks\n" \
               "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            if [ -f "android/app/build.gradle.kts" ]; then
+              python3 - << 'EOF'
+          p = "android/app/build.gradle.kts"
+          s = open(p).read()
+          s = "import java.util.Properties\nimport java.io.FileInputStream\n" + s
+          rep = '''signingConfig = if (file("../key.properties").exists()) {
+                          val props = Properties()
+                          props.load(FileInputStream(file("../key.properties")))
+                          signingConfigs.create("release") {
+                              keyAlias = props.getProperty("keyAlias")
+                              keyPassword = props.getProperty("keyPassword")
+                              storeFile = file(props.getProperty("storeFile"))
+                              storePassword = props.getProperty("storePassword")
+                          }
+                      } else {
+                          signingConfigs.getByName("debug")
+                      }'''
+          s = s.replace('signingConfig = signingConfigs.getByName("debug")', rep)
+          open(p, "w").write(s)
+          EOF
+            fi
           fi
 
       - name: Get Flutter dependencies
