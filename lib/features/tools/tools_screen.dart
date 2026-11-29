@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +6,7 @@ import '../../core/models/document_item.dart';
 import '../../core/providers/documents_provider.dart';
 import '../../core/services/offline_pdf_service.dart';
 import 'all_formats_screen.dart';
+import 'pdf_interactive_editor_screen.dart';
 import 'pdf_preview_save_screen.dart';
 import 'recycle_bin_screen.dart';
 import 'widgets/cloud_fallback_dialog.dart';
@@ -28,7 +28,9 @@ class ToolsScreen extends ConsumerWidget {
 
     if (docs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No ${allowedExts.join("/").toUpperCase()} files found.')),
+        SnackBar(
+          content: Text('No ${allowedExts.join("/").toUpperCase()} files found.'),
+        ),
       );
       return null;
     }
@@ -48,7 +50,8 @@ class ToolsScreen extends ConsumerWidget {
                 final doc = docs[i];
                 return ListTile(
                   leading: const Icon(Icons.picture_as_pdf_outlined),
-                  title: Text(doc.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(doc.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(doc.formattedSize),
                   onTap: () => Navigator.pop(ctx, doc),
                 );
@@ -76,6 +79,31 @@ class ToolsScreen extends ConsumerWidget {
           baseName: baseName,
           suffix: suffix,
           title: title,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openInteractiveEditor(
+    BuildContext context,
+    WidgetRef ref, {
+    required PdfEditMode mode,
+    required String pickerTitle,
+  }) async {
+    final doc = await _pickDocument(
+      context,
+      ref,
+      allowedExts: ['pdf'],
+      title: pickerTitle,
+    );
+    if (doc == null || !context.mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PdfInteractiveEditorScreen(
+          pdfPath: doc.path,
+          fileName: doc.name,
+          mode: mode,
         ),
       ),
     );
@@ -144,7 +172,9 @@ class ToolsScreen extends ConsumerWidget {
     await _openPreview(
       context,
       bytes: bytes,
-      baseName: titleCtrl.text.trim().isEmpty ? 'NewDocument' : titleCtrl.text.trim(),
+      baseName: titleCtrl.text.trim().isEmpty
+          ? 'NewDocument'
+          : titleCtrl.text.trim(),
       suffix: 'created',
       title: 'Create PDF',
     );
@@ -191,7 +221,8 @@ class ToolsScreen extends ConsumerWidget {
                 final checked = selected.contains(d.path);
                 return CheckboxListTile(
                   value: checked,
-                  title: Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(d.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   onChanged: (v) => setState(() {
                     if (v == true) {
                       selected.add(d.path);
@@ -209,7 +240,8 @@ class ToolsScreen extends ConsumerWidget {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: selected.length >= 2 ? () => Navigator.pop(ctx, true) : null,
+              onPressed:
+                  selected.length >= 2 ? () => Navigator.pop(ctx, true) : null,
               child: const Text('Preview Merge'),
             ),
           ],
@@ -302,136 +334,6 @@ class ToolsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _handleEditPdf(
-    BuildContext context,
-    WidgetRef ref, {
-    required String modeTitle,
-    required bool includeSignature,
-  }) async {
-    final doc = await _pickDocument(context, ref,
-        allowedExts: ['pdf'], title: 'Select PDF ($modeTitle)');
-    if (doc == null || !context.mounted) return;
-
-    final pageCtrl = TextEditingController(text: '1');
-    final textCtrl = TextEditingController();
-    final List<Offset?> points = [];
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text(modeTitle),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: pageCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Target Page Number'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: textCtrl,
-                  decoration: InputDecoration(
-                    labelText: includeSignature
-                        ? 'Signer Name / Note (optional)'
-                        : 'Annotation / Text to Add',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                if (includeSignature) ...[
-                  const SizedBox(height: 12),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Draw Signature below:', style: TextStyle(fontSize: 12)),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    height: 130,
-                    width: double.maxFinite,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.grey),
-                    ),
-                    child: GestureDetector(
-                      onPanUpdate: (details) {
-                        setState(() => points.add(details.localPosition));
-                      },
-                      onPanEnd: (_) => setState(() => points.add(null)),
-                      child: CustomPaint(
-                        painter: _SignaturePainter(points),
-                      ),
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => setState(() => points.clear()),
-                      child: const Text('Clear Signature'),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Preview'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-
-    Uint8List? sigBytes;
-    if (includeSignature && points.isNotEmpty) {
-      sigBytes = await _renderSignaturePng(points);
-    }
-
-    final targetPage = int.tryParse(pageCtrl.text.trim()) ?? 1;
-    final bytes = await OfflinePdfService.applyTextAndSignatureToPdf(
-      pdfPath: doc.path,
-      targetPageOneBased: targetPage < 1 ? 1 : targetPage,
-      addedText: textCtrl.text,
-      signaturePngBytes: sigBytes,
-    );
-    if (!context.mounted) return;
-    await _openPreview(
-      context,
-      bytes: bytes,
-      baseName: doc.name,
-      suffix: 'edited',
-      title: modeTitle,
-    );
-  }
-
-  Future<Uint8List?> _renderSignaturePng(List<Offset?> points) async {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final paint = Paint()
-      ..color = Colors.black
-      ..strokeWidth = 3.0
-      ..strokeCap = StrokeCap.round;
-
-    for (int i = 0; i < points.length - 1; i++) {
-      if (points[i] != null && points[i + 1] != null) {
-        canvas.drawLine(points[i]!, points[i + 1]!, paint);
-      }
-    }
-    final picture = recorder.endRecording();
-    final img = await picture.toImage(300, 130);
-    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-    return byteData?.buffer.asUint8List();
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
@@ -441,8 +343,10 @@ class ToolsScreen extends ConsumerWidget {
         children: [
           Card(
             child: ListTile(
-              leading: const Icon(Icons.folder_copy_outlined, color: Color(0xFF4C8DFF)),
-              title: const Text('All Format', style: TextStyle(fontWeight: FontWeight.bold)),
+              leading: const Icon(Icons.folder_copy_outlined,
+                  color: Color(0xFF4C8DFF)),
+              title: const Text('All Format',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: const Text('View all 20 supported formats & live counts'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(
@@ -462,7 +366,8 @@ class ToolsScreen extends ConsumerWidget {
                 () => _handleCreatePdf(context)),
             _ToolTileData('PDF to Word', Icons.description_outlined, () async {
               final doc = await _pickDocument(context, ref,
-                  allowedExts: ['pdf'], title: 'Select PDF for Word Conversion');
+                  allowedExts: ['pdf'],
+                  title: 'Select PDF for Word Conversion');
               if (doc != null && context.mounted) {
                 await CloudFallbackDialog.show(
                   context: context,
@@ -490,7 +395,8 @@ class ToolsScreen extends ConsumerWidget {
                 () => _handlePdfToImage(context, ref)),
             _ToolTileData('PPT to PDF', Icons.slideshow_outlined, () async {
               final doc = await _pickDocument(context, ref,
-                  allowedExts: ['ppt', 'pptx'], title: 'Select PowerPoint File');
+                  allowedExts: ['ppt', 'pptx'],
+                  title: 'Select PowerPoint File');
               if (doc != null && context.mounted) {
                 await CloudFallbackDialog.show(
                   context: context,
@@ -508,20 +414,35 @@ class ToolsScreen extends ConsumerWidget {
           const SizedBox(height: 10),
           _ToolsGrid(items: [
             _ToolTileData(
-                'Annotate',
-                Icons.edit_note_outlined,
-                () => _handleEditPdf(context, ref,
-                    modeTitle: 'Annotate PDF', includeSignature: false)),
+              'Annotate',
+              Icons.edit_note_outlined,
+              () => _openInteractiveEditor(
+                context,
+                ref,
+                mode: PdfEditMode.annotate,
+                pickerTitle: 'Select PDF to Annotate',
+              ),
+            ),
             _ToolTileData(
-                'Add text',
-                Icons.text_fields,
-                () => _handleEditPdf(context, ref,
-                    modeTitle: 'Add Text to PDF', includeSignature: false)),
+              'Add text',
+              Icons.text_fields,
+              () => _openInteractiveEditor(
+                context,
+                ref,
+                mode: PdfEditMode.addText,
+                pickerTitle: 'Select PDF to Add Text',
+              ),
+            ),
             _ToolTileData(
-                'Fill & Sign',
-                Icons.draw_outlined,
-                () => _handleEditPdf(context, ref,
-                    modeTitle: 'Fill & Sign PDF', includeSignature: true)),
+              'Fill & Sign',
+              Icons.draw_outlined,
+              () => _openInteractiveEditor(
+                context,
+                ref,
+                mode: PdfEditMode.fillAndSign,
+                pickerTitle: 'Select PDF to Fill & Sign',
+              ),
+            ),
             _ToolTileData('Merge PDF', Icons.merge_type,
                 () => _handleMergePdf(context, ref)),
             _ToolTileData(
@@ -590,7 +511,8 @@ class _ToolsGrid extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                    style: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
@@ -600,26 +522,4 @@ class _ToolsGrid extends StatelessWidget {
       },
     );
   }
-}
-
-class _SignaturePainter extends CustomPainter {
-  final List<Offset?> points;
-  _SignaturePainter(this.points);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black
-      ..strokeWidth = 2.5
-      ..strokeCap = StrokeCap.round;
-
-    for (int i = 0; i < points.length - 1; i++) {
-      if (points[i] != null && points[i + 1] != null) {
-        canvas.drawLine(points[i]!, points[i + 1]!, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _SignaturePainter oldDelegate) => true;
 }
