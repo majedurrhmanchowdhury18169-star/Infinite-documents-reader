@@ -9,50 +9,6 @@ import '../reader/reader_screen.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  void _showCloudUrlDialog(
-      BuildContext context, WidgetRef ref, String currentUrl) {
-    final ctrl = TextEditingController(text: currentUrl);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cloud Server URL'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Enter your Cloud Server API endpoint for complex conversions (PDF to Word, Word to PDF, PPT to PDF).',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                hintText: 'https://api.yourserver.com',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              await ref
-                  .read(appSettingsProvider.notifier)
-                  .setCloudServerUrl(ctrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showThemeDialog(
       BuildContext context, WidgetRef ref, ThemeMode current) {
     showDialog(
@@ -221,7 +177,7 @@ class SettingsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.share_outlined),
                   title: const Text('Share App'),
                   onTap: () => Share.share(
-                    'Check out Infinite Documents Reader — a fast, 100% ad-free document reader and PDF studio!',
+                    'Download Infinite Documents Reader — fast, 100% ad-free offline document reader & PDF studio:\nhttps://play.google.com/store/apps/details?id=com.infinitedocuments.reader',
                   ),
                 ),
               ],
@@ -240,28 +196,6 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: Text(themeLabel),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _showThemeDialog(context, ref, settings.themeMode),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 8),
-            child: Text('Cloud Processing (Placeholder)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-          ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cloud_outlined),
-              title: const Text('Cloud Server URL'),
-              subtitle: Text(
-                settings.cloudServerUrl.isEmpty
-                    ? 'Status: Not configured (Offline mode active)'
-                    : 'Status: Configured (${settings.cloudServerUrl})',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () =>
-                  _showCloudUrlDialog(context, ref, settings.cloudServerUrl),
             ),
           ),
         ],
